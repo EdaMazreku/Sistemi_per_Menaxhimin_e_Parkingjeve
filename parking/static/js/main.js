@@ -1,3 +1,72 @@
+/* ==========================================
+   AUTOMATIC LOGOUT
+========================================== */
+
+(function () {
+
+    const INACTIVITY_LIMIT = 20 * 60 * 1000;
+    const LAST_ACTIVITY_KEY = "lastActivity";
+
+    function clearAuthentication() {
+        sessionStorage.removeItem("authToken");
+        sessionStorage.removeItem("username");
+        sessionStorage.removeItem(LAST_ACTIVITY_KEY);
+    }
+
+    function logoutIfInactive() {
+        const token = sessionStorage.getItem("authToken");
+
+        if (!token) return;
+
+        const lastActivity = Number(
+            sessionStorage.getItem(LAST_ACTIVITY_KEY)
+        );
+
+        if (
+            !lastActivity ||
+            Date.now() - lastActivity >= INACTIVITY_LIMIT
+        ) {
+            clearAuthentication();
+            window.location.replace("/login/");
+        }
+    }
+
+    function updateActivity() {
+        if (sessionStorage.getItem("authToken")) {
+            sessionStorage.setItem(
+                LAST_ACTIVITY_KEY,
+                Date.now().toString()
+            );
+        }
+    }
+
+    logoutIfInactive();
+
+    [
+        "click",
+        "mousemove",
+        "keydown",
+        "scroll",
+        "touchstart"
+    ].forEach(eventName => {
+        document.addEventListener(
+            eventName,
+            updateActivity,
+            { passive: true }
+        );
+    });
+
+    setInterval(logoutIfInactive, 15000);
+
+    document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) {
+            logoutIfInactive();
+        }
+    });
+
+})();
+
+
 document.addEventListener("DOMContentLoaded", function () {
 
     const loginForm = document.getElementById("login-form");
@@ -41,8 +110,9 @@ document.addEventListener("DOMContentLoaded", function () {
                     );
                 }
 
-                localStorage.setItem("authToken", data.token);
-                localStorage.setItem("username", username);
+                sessionStorage.setItem("authToken", data.token);
+                sessionStorage.setItem("username", username);
+                sessionStorage.setItem("lastActivity", Date.now().toString());
 
                 // Kontrollo nëse përdoruesi është administrator
                 const adminResponse = await fetch("/api/admin-check/", {
@@ -79,6 +149,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
             } catch (error) {
 
+                sessionStorage.removeItem("authToken");
+                sessionStorage.removeItem("username");
+                sessionStorage.removeItem("lastActivity");
+
                 console.error("Gabim gjatë kyçjes:", error);
 
                 messageBox.textContent =
@@ -106,7 +180,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 document.addEventListener("DOMContentLoaded", async function () {
 
-    let token = localStorage.getItem("authToken");
+    let token = sessionStorage.getItem("authToken");
     let isAdmin = false;
 
     const currentPath = window.location.pathname;
@@ -129,8 +203,9 @@ document.addEventListener("DOMContentLoaded", async function () {
             });
 
             if (response.status === 401) {
-                localStorage.removeItem("authToken");
-                localStorage.removeItem("username");
+                sessionStorage.removeItem("authToken");
+                sessionStorage.removeItem("username");
+                sessionStorage.removeItem("lastActivity");
                 token = null;
 
             } else if (response.ok) {
@@ -216,8 +291,9 @@ document.addEventListener("DOMContentLoaded", async function () {
 
             if (!confirmed) return;
 
-            localStorage.removeItem("authToken");
-            localStorage.removeItem("username");
+            sessionStorage.removeItem("authToken");
+            sessionStorage.removeItem("username");
+            sessionStorage.removeItem("lastActivity");
 
             window.location.href = "/login/";
         });
@@ -238,7 +314,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         return;
     }
 
-    const token = localStorage.getItem("authToken");
+    const token = sessionStorage.getItem("authToken");
 
     // Kontrollo nëse përdoruesi është administrator
     if (token) {
@@ -282,8 +358,9 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
 
         if (response.status === 401) {
-            localStorage.removeItem("authToken");
-            localStorage.removeItem("username");
+            sessionStorage.removeItem("authToken");
+            sessionStorage.removeItem("username");
+            sessionStorage.removeItem("lastActivity");
             window.location.href = "/login/";
             throw new Error("Sesioni juaj ka skaduar. Ju lutem kyçuni përsëri.");
         }
@@ -354,7 +431,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         ]);
 
         // Emri i përdoruesit
-        const username = localStorage.getItem("username") || "Përdorues";
+        const username = sessionStorage.getItem("username") || "Përdorues";
 
         const usernameElement = document.getElementById("dashboard-username");
 
@@ -482,6 +559,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 });
 
+
 /* =========================
    PARKING SPACE SELECTION
 ========================= */
@@ -493,14 +571,36 @@ document.addEventListener("DOMContentLoaded", function () {
     );
 
     const bookingPanel = document.getElementById("booking-panel");
+    const bookingModal = document.getElementById("booking-modal");
 
     const selectedSpaceNumber = document.getElementById(
         "selected-space-number"
     );
 
-    if (!bookingPanel || !selectedSpaceNumber) return;
+    const closeButton = document.getElementById(
+        "booking-modal-close"
+    );
 
-    // Krijo modalin për vizitorët
+    const urlParams = new URLSearchParams(window.location.search);
+    const reservationDate = urlParams.get("reservation_date");
+
+    if (reservationDate) {
+        const dateInput = document.getElementById("start-time");
+
+        if (dateInput && /^\d{4}-\d{2}-\d{2}$/.test(reservationDate)) {
+            dateInput.dataset.calendarDate = reservationDate;
+        }
+    }
+
+
+    if (
+        !bookingPanel ||
+        !bookingModal ||
+        !selectedSpaceNumber ||
+        !closeButton
+    ) return;
+
+    // Modal për vizitorët
     const loginModal = document.createElement("div");
 
     loginModal.id = "parking-login-modal";
@@ -549,15 +649,25 @@ document.addEventListener("DOMContentLoaded", function () {
 
     document.body.appendChild(loginModal);
 
-    const closeButton = loginModal.querySelector(
+    const loginCloseButton = loginModal.querySelector(
         ".parking-modal-close"
     );
 
     function closeLoginModal() {
         loginModal.hidden = true;
+        document.body.style.overflow = "";
     }
 
-    closeButton.addEventListener("click", closeLoginModal);
+    function closeBookingModal() {
+        bookingModal.hidden = true;
+        document.body.style.overflow = "";
+
+        document.querySelectorAll(".parking-space.selected")
+            .forEach(space => space.classList.remove("selected"));
+    }
+
+    loginCloseButton.addEventListener("click", closeLoginModal);
+    closeButton.addEventListener("click", closeBookingModal);
 
     loginModal.addEventListener("click", function (event) {
         if (event.target === loginModal) {
@@ -565,9 +675,21 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
+    bookingModal.addEventListener("click", function (event) {
+        if (event.target === bookingModal) {
+            closeBookingModal();
+        }
+    });
+
     document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && !loginModal.hidden) {
-            closeLoginModal();
+        if (event.key === "Escape") {
+            if (!bookingModal.hidden) {
+                closeBookingModal();
+            }
+
+            if (!loginModal.hidden) {
+                closeLoginModal();
+            }
         }
     });
 
@@ -580,20 +702,17 @@ document.addEventListener("DOMContentLoaded", function () {
                 return;
             }
 
-            const token = localStorage.getItem("authToken");
+            const token = sessionStorage.getItem("authToken");
 
-            // Vizitori: shfaq modalin menjëherë
+            // Vizitori: shfaq modalin e kyçjes
             if (!token) {
-
-                bookingPanel.hidden = true;
-
+                bookingModal.hidden = true;
                 loginModal.hidden = false;
-
+                document.body.style.overflow = "hidden";
                 return;
             }
 
-            // Përdoruesi i kyçur: vazhdon rezervimin
-            loginModal.hidden = true;
+            closeLoginModal();
 
             parkingSpaces.forEach(function (item) {
                 item.classList.remove("selected");
@@ -604,12 +723,28 @@ document.addEventListener("DOMContentLoaded", function () {
             selectedSpaceNumber.textContent =
                 space.dataset.spaceNumber;
 
-            bookingPanel.hidden = false;
+            
+        // Hap modalin e rezervimit
+        bookingModal.hidden = false;
+        document.body.style.overflow = "hidden";
 
-            bookingPanel.scrollIntoView({
-                behavior: "smooth",
-                block: "center"
-            });
+        const startInput = document.getElementById("start-time");
+        const endInput = document.getElementById("end-time");
+
+        if (startInput.dataset.calendarDate) {
+            const selectedDate = startInput.dataset.calendarDate;
+
+            // Vendos orën fillestare 09:00.
+            startInput.value = `${selectedDate}T09:00`;
+
+            // Vendos orën përfundimtare 10:00.
+            endInput.value = `${selectedDate}T10:00`;
+
+            // Pastro datën e bartur nga kalendari.
+            delete startInput.dataset.calendarDate;
+        }
+
+        startInput.focus();
 
         });
 
@@ -678,7 +813,7 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
-        const token = localStorage.getItem("authToken");
+        const token = sessionStorage.getItem("authToken");
 
         if (!token) {
             await showAlertModal({
@@ -756,8 +891,9 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             if (response.status === 401) {
-                localStorage.removeItem("authToken");
-                localStorage.removeItem("username");
+                sessionStorage.removeItem("authToken");
+                sessionStorage.removeItem("username");
+                sessionStorage.removeItem("lastActivity");
 
                 await showAlertModal({
                     title: "Sesioni ka skaduar",
@@ -797,7 +933,6 @@ document.addEventListener("DOMContentLoaded", function () {
                 confirmText: "Në rregull"
             });
 
-            // Rifresko faqen me intervalin e rezervuar.
             const params = new URLSearchParams({
                 start_time: startTime,
                 end_time: endTime
@@ -837,7 +972,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
     if (!reservationsContent || !tableBody) return;
 
-    const token = localStorage.getItem("authToken");
+    const token = sessionStorage.getItem("authToken");
 
     if (!token) {
         window.location.href = "/login/";
@@ -908,8 +1043,9 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     function handleExpiredSession() {
-        localStorage.removeItem("authToken");
-        localStorage.removeItem("username");
+        sessionStorage.removeItem("authToken");
+        sessionStorage.removeItem("username");
+        sessionStorage.removeItem("lastActivity");
         window.location.href = "/login/";
     }
 
@@ -919,6 +1055,298 @@ document.addEventListener("DOMContentLoaded", async function () {
         cancelled: "E anuluar",
         completed: "E përfunduar"
     };
+
+
+    // ==========================================
+    // RESERVATION CALENDAR
+    // ==========================================
+
+    const calendarGrid = document.getElementById(
+        "reservation-calendar-grid"
+    );
+
+    const calendarMonthYear = document.getElementById(
+        "calendar-month-year"
+    );
+
+    const previousMonthButton = document.getElementById(
+        "calendar-prev"
+    );
+
+    const nextMonthButton = document.getElementById(
+        "calendar-next"
+    );
+
+    const selectedDateSection = document.getElementById(
+        "calendar-selected-date"
+    );
+
+    const selectedDateTitle = document.getElementById(
+        "calendar-selected-title"
+    );
+
+    const selectedDateReservations = document.getElementById(
+        "calendar-selected-reservations"
+    );
+
+    const bookDateButton = document.getElementById(
+        "calendar-book-date"
+    );
+
+    const newReservationButton = document.getElementById(
+        "calendar-new-reservation"
+    );
+
+    let calendarDate = new Date();
+    calendarDate.setDate(1);
+
+    let selectedCalendarDate = null;
+    let calendarReservations = [];
+
+    const calendarStatusLabels = {
+        pending: "Në pritje",
+        confirmed: "E konfirmuar",
+        completed: "E përfunduar",
+        cancelled: "E anuluar"
+    };
+
+    function getDateKey(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+
+        return `${year}-${month}-${day}`;
+    }
+
+    function getReservationDate(dateString) {
+        return new Date(dateString);
+    }
+
+    function getReservationsForDate(date, reservations) {
+        const dayStart = new Date(
+            date.getFullYear(),
+            date.getMonth(),
+            date.getDate()
+        );
+
+        const dayEnd = new Date(
+            date.getFullYear(),
+            date.getMonth(),
+            date.getDate() + 1
+        );
+
+        return reservations.filter(reservation => {
+            const start = getReservationDate(reservation.start_time);
+            const end = getReservationDate(reservation.end_time);
+
+            return start < dayEnd && end > dayStart;
+        });
+    }
+
+    function renderCalendar(reservations) {
+        if (!calendarGrid || !calendarMonthYear) return;
+
+        calendarReservations = reservations;
+
+        const year = calendarDate.getFullYear();
+        const month = calendarDate.getMonth();
+
+        calendarMonthYear.textContent = calendarDate.toLocaleDateString(
+            "sq-AL",
+            {
+                month: "long",
+                year: "numeric"
+            }
+        );
+
+        calendarGrid.innerHTML = "";
+
+        const firstDay = new Date(year, month, 1);
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        // JavaScript: e diela = 0.
+        // Kalendari ynë fillon me të hënën.
+        const startingDay = (firstDay.getDay() + 6) % 7;
+
+        // Hapësirat para ditës së parë të muajit.
+        for (let i = 0; i < startingDay; i++) {
+            const emptyCell = document.createElement("div");
+            emptyCell.className = "calendar-day empty";
+            calendarGrid.appendChild(emptyCell);
+        }
+
+        const todayKey = getDateKey(new Date());
+
+        for (let day = 1; day <= daysInMonth; day++) {
+            const currentDate = new Date(year, month, day);
+            const dateKey = getDateKey(currentDate);
+
+            const dayReservations = getReservationsForDate(
+                currentDate,
+                calendarReservations
+            );
+
+            const dayElement = document.createElement("button");
+            dayElement.type = "button";
+            dayElement.className = "calendar-day";
+            dayElement.textContent = day;
+
+            if (dateKey === todayKey) {
+                dayElement.classList.add("today");
+            }
+
+            if (dateKey === selectedCalendarDate) {
+                dayElement.classList.add("selected");
+            }
+
+            if (dayReservations.length > 0) {
+                dayElement.classList.add("has-reservations");
+
+                const statuses = [
+                    ...new Set(dayReservations.map(r => r.status))
+                ];
+
+                statuses.forEach(status => {
+                    if (
+                        ["pending", "confirmed", "completed", "cancelled"]
+                        .includes(status)
+                    ) {
+                        dayElement.classList.add(`has-${status}`);
+                    }
+                });
+
+                const indicator = document.createElement("span");
+                indicator.className = "calendar-day-indicator";
+                dayElement.appendChild(indicator);
+            }
+
+            dayElement.addEventListener("click", function () {
+                selectCalendarDate(currentDate);
+            });
+
+            calendarGrid.appendChild(dayElement);
+        }
+    }
+
+    function selectCalendarDate(date) {
+        selectedCalendarDate = getDateKey(date);
+
+        const reservationsForDate = getReservationsForDate(
+            date,
+            calendarReservations
+        );
+
+        selectedDateTitle.textContent = date.toLocaleDateString(
+            "sq-AL",
+            {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric"
+            }
+        );
+
+        selectedDateReservations.innerHTML = "";
+
+        if (reservationsForDate.length === 0) {
+            selectedDateReservations.innerHTML = `
+                <p class="calendar-no-reservations">
+                    Nuk keni rezervime në këtë datë.
+                </p>
+            `;
+        } else {
+            selectedDateReservations.innerHTML =
+                reservationsForDate.map(reservation => {
+                    const status = reservation.status || "pending";
+
+                    return `
+                        <div class="calendar-reservation-item">
+                            <strong>
+                                ${escapeHTML(
+                                    reservation.parking_lot_name || "Parking"
+                                )}
+                            </strong>
+
+                            <span>
+                                Vendparkimi:
+                                ${escapeHTML(
+                                    reservation.parking_space_number || "-"
+                                )}
+                            </span>
+
+                            <span>
+                                ${escapeHTML(
+                                    formatDate(reservation.start_time)
+                                )}
+                                –
+                                ${escapeHTML(
+                                    formatDate(reservation.end_time)
+                                )}
+                            </span>
+
+                            <span class="reservation-status ${escapeHTML(status)}">
+                                ${calendarStatusLabels[status] || escapeHTML(status)}
+                            </span>
+                        </div>
+                    `;
+                }).join("");
+        }
+
+        selectedDateSection.hidden = false;
+
+        renderCalendar(calendarReservations);
+    }
+
+    if (previousMonthButton) {
+        previousMonthButton.addEventListener("click", function () {
+            calendarDate.setMonth(calendarDate.getMonth() - 1);
+            renderCalendar(calendarReservations);
+        });
+    }
+
+    if (nextMonthButton) {
+        nextMonthButton.addEventListener("click", function () {
+            calendarDate.setMonth(calendarDate.getMonth() + 1);
+            renderCalendar(calendarReservations);
+        });
+    }
+
+    if (newReservationButton) {
+        newReservationButton.addEventListener("click", function () {
+            const today = new Date();
+
+            selectCalendarDate(today);
+            document.getElementById("calendar-selected-date")
+                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+    }
+
+    if (bookDateButton) {
+        bookDateButton.addEventListener("click", function () {
+            if (!selectedCalendarDate) return;
+
+            const selectedDate = new Date(
+                `${selectedCalendarDate}T12:00:00`
+            );
+
+            if (selectedDate < new Date(
+                new Date().getFullYear(),
+                new Date().getMonth(),
+                new Date().getDate()
+            )) {
+                showAlertModal({
+                    title: "Datë e kaluar",
+                    message: "Ju lutem zgjidhni një datë nga sot e tutje.",
+                    type: "warning"
+                });
+                return;
+            }
+
+            window.location.href =
+                `/parking/?reservation_date=${selectedCalendarDate}`;
+        });
+    }
+
 
     async function loadReservations() {
         if (loading) loading.hidden = false;
@@ -956,6 +1384,8 @@ document.addEventListener("DOMContentLoaded", async function () {
                 : Array.isArray(result.results)
                     ? result.results
                     : [];
+
+            renderCalendar(reservations);
 
             // Përditëso statistikat.
             const statistics = {
@@ -1335,8 +1765,9 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             // Ruaj të dhënat e autentifikimit
-            localStorage.setItem("authToken", loginData.token);
-            localStorage.setItem("username", username);
+            sessionStorage.setItem("authToken", loginData.token);
+            sessionStorage.setItem("username", username);
+            sessionStorage.setItem("lastActivity", Date.now().toString());
 
             // Shfaq mesazhin e suksesit
             showMessage(
@@ -1403,7 +1834,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         return;
     }
 
-    const token = localStorage.getItem("authToken");
+    const token = sessionStorage.getItem("authToken");
 
     if (!token) {
         window.location.href = "/login/";
@@ -1495,8 +1926,9 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
 
         if (response.status === 401) {
-            localStorage.removeItem("authToken");
-            localStorage.removeItem("username");
+            sessionStorage.removeItem("authToken");
+            sessionStorage.removeItem("username");
+            sessionStorage.removeItem("lastActivity");
 
             window.location.href = "/login/";
 
@@ -1858,4 +2290,662 @@ document.addEventListener("DOMContentLoaded", function () {
     updateActiveNavLink();
 
     window.addEventListener("hashchange", updateActiveNavLink);
+});
+
+// SHOW / HIDE PASSWORD
+
+    document.querySelectorAll(".toggle-password").forEach(button => {
+
+        button.addEventListener("click", function () {
+
+            const input = this.parentElement.querySelector("input");
+            const icon = this.querySelector("i");
+
+            if (input.type === "password") {
+                input.type = "text";
+                icon.classList.remove("fa-eye-slash");
+                icon.classList.add("fa-eye");
+                this.setAttribute("aria-label", "Fshih fjalëkalimin");
+            } else {
+                input.type = "password";
+                icon.classList.remove("fa-eye");
+                icon.classList.add("fa-eye-slash");
+                this.setAttribute("aria-label", "Shfaq fjalëkalimin");
+            }
+
+        });
+
+    });
+
+
+
+document.addEventListener("DOMContentLoaded", async function () {
+
+    const form = document.getElementById("profile-form");
+
+    if (!form) {
+        return;
+    }
+
+    const token = sessionStorage.getItem("authToken");
+
+    if (!token) {
+        window.location.href = "/login/";
+        return;
+    }
+
+    const loading = document.getElementById("profile-loading");
+    const errorBox = document.getElementById("profile-error");
+    const profileContent = document.getElementById("profile-content");
+
+
+    const editButton = document.getElementById("profile-edit-button");
+    const saveButton = document.getElementById("profile-save-button");
+    const cancelButton = document.getElementById("profile-cancel-button");
+
+    const formMessage = document.getElementById("profile-form-message");
+
+    const fields = {
+        first_name: document.getElementById("profile-first-name"),
+        last_name: document.getElementById("profile-last-name"),
+        username: document.getElementById("profile-username"),
+        email: document.getElementById("profile-email")
+    };
+
+    let originalData = {};
+
+    function showFormMessage(message, type) {
+        formMessage.textContent = message;
+        formMessage.className = `profile-message ${type}`;
+        formMessage.hidden = false;
+    }
+
+    function setEditing(editing) {
+        Object.values(fields).forEach(field => {
+            field.disabled = !editing;
+        });
+
+        editButton.hidden = editing;
+        saveButton.hidden = !editing;
+        cancelButton.hidden = !editing;
+    }
+
+    function displayProfile(data) {
+
+        originalData = {
+            first_name: data.first_name || "",
+            last_name: data.last_name || "",
+            username: data.username || "",
+            email: data.email || ""
+        };
+
+        Object.entries(fields).forEach(([key, field]) => {
+            field.value = originalData[key];
+        });
+
+        const displayName = [
+            data.first_name,
+            data.last_name
+        ].filter(Boolean).join(" ") || data.username;
+
+        document.getElementById("profile-display-name").textContent =
+            displayName;
+
+        document.getElementById("profile-display-email").textContent =
+            data.email || "Pa email";
+
+        document.getElementById("profile-reservation-count").textContent =
+            data.reservation_count;
+
+        document.getElementById("profile-date-joined").textContent =
+            data.date_joined
+                ? new Date(data.date_joined).toLocaleDateString("sq-AL")
+                : "-";
+
+        setEditing(false);
+    }
+
+    async function loadProfile() {
+
+        try {
+            const response = await fetch("/api/profile/", {
+                method: "GET",
+                headers: {
+                    "Authorization": `Token ${token}`,
+                    "Content-Type": "application/json"
+                }
+            });
+
+            if (response.status === 401) {
+                sessionStorage.removeItem("authToken");
+                sessionStorage.removeItem("username");
+                sessionStorage.removeItem("lastActivity");
+
+                window.location.href = "/login/";
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error("Profili nuk mund të ngarkohej.");
+            }
+
+            const data = await response.json();
+
+            displayProfile(data);
+
+            loading.hidden = true;
+            profileContent.hidden = false;
+
+        } catch (error) {
+            console.error("Profile error:", error);
+
+            loading.hidden = true;
+            errorBox.textContent = error.message;
+            errorBox.hidden = false;
+        }
+    }
+
+    editButton.addEventListener("click", function () {
+        formMessage.hidden = true;
+        setEditing(true);
+    });
+
+    cancelButton.addEventListener("click", function () {
+        Object.entries(fields).forEach(([key, field]) => {
+            field.value = originalData[key];
+        });
+
+        formMessage.hidden = true;
+        setEditing(false);
+    });
+
+    form.addEventListener("submit", async function (event) {
+
+        event.preventDefault();
+
+        saveButton.disabled = true;
+        saveButton.textContent = "Duke ruajtur...";
+
+        const updatedData = {};
+
+        Object.entries(fields).forEach(([key, field]) => {
+            updatedData[key] = field.value.trim();
+        });
+
+        try {
+            const response = await fetch("/api/profile/", {
+                method: "PATCH",
+                headers: {
+                    "Authorization": `Token ${token}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(updatedData)
+            });
+
+            const data = await response.json();
+
+            if (response.status === 401) {
+                sessionStorage.removeItem("authToken");
+                sessionStorage.removeItem("username");
+                sessionStorage.removeItem("lastActivity");
+
+                window.location.href = "/login/";
+                return;
+            }
+
+            if (!response.ok) {
+                const messages = Object.values(data)
+                    .flat()
+                    .join(" ");
+
+                throw new Error(
+                    messages || "Ndryshimet nuk mund të ruheshin."
+                );
+            }
+
+            displayProfile(data);
+
+            sessionStorage.setItem("username", data.username);
+
+            showFormMessage(
+                "Profili u përditësua me sukses!",
+                "success"
+            );
+
+        } catch (error) {
+            showFormMessage(error.message, "error");
+
+        } finally {
+            saveButton.disabled = false;
+            saveButton.textContent = "Ruaj ndryshimet";
+        }
+
+    });
+
+    await loadProfile();
+
+});
+
+
+/* ==========================================
+   NOTIFICATIONS SYSTEM
+========================================== */
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const bell = document.getElementById("notification-bell");
+    const panel = document.getElementById("notification-panel");
+    const countBadge = document.getElementById("notification-count");
+    const notificationList = document.getElementById("notification-list");
+    const markAllButton = document.getElementById(
+        "mark-all-notifications-read"
+    );
+    const subtitle = document.getElementById("notification-subtitle");
+
+    // Nëse elementet nuk ekzistojnë në këtë faqe, mos vazhdo.
+    if (!bell || !panel || !countBadge || !notificationList) {
+        return;
+    }
+
+    // Merr token-in aktual.
+    function getToken() {
+        return sessionStorage.getItem("authToken");
+    }
+
+    // Kontrollo nëse përdoruesi është i kyçur.
+    if (!getToken()) {
+        return;
+    }
+
+    let notifications = [];
+    let isLoading = false;
+
+    // Kërkesat drejt API-së.
+    async function notificationRequest(url, options = {}) {
+
+        const token = getToken();
+
+        if (!token) {
+            return null;
+        }
+
+        const response = await fetch(url, {
+            ...options,
+            headers: {
+                "Authorization": `Token ${token}`,
+                "Content-Type": "application/json",
+                ...options.headers
+            }
+        });
+
+        if (response.status === 401) {
+            sessionStorage.removeItem("authToken");
+            sessionStorage.removeItem("username");
+            sessionStorage.removeItem("lastActivity");
+
+            window.location.href = "/login/";
+            return null;
+        }
+
+        const text = await response.text();
+
+        let data = {};
+
+        if (text) {
+            try {
+                data = JSON.parse(text);
+            } catch {
+                data = { detail: text };
+            }
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                data.detail || "Gabim gjatë komunikimit me serverin."
+            );
+        }
+
+        return data;
+    }
+
+    // Siguria gjatë shfaqjes së tekstit.
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, function (char) {
+            return {
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            }[char];
+        });
+    }
+
+    // Formatimi i datës.
+    function formatNotificationDate(dateString) {
+
+        if (!dateString) return "";
+
+        const date = new Date(dateString);
+
+        if (isNaN(date.getTime())) return "";
+
+        return date.toLocaleString("sq-AL", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+    }
+
+    // Përditëso numrin e njoftimeve të palexuara.
+    async function loadUnreadCount() {
+
+        try {
+            const data = await notificationRequest(
+                "/api/notifications/unread-count/"
+            );
+
+            if (!data) return;
+
+            const unreadCount = Number(data.unread_count || 0);
+
+            countBadge.textContent =
+                unreadCount > 99 ? "99+" : unreadCount;
+
+            countBadge.hidden = unreadCount === 0;
+
+        } catch (error) {
+            console.error(
+                "Gabim gjatë marrjes së numrit të njoftimeve:",
+                error
+            );
+        }
+    }
+
+    // Shfaq njoftimet në panel.
+    function renderNotifications() {
+
+        if (notifications.length === 0) {
+
+            notificationList.innerHTML = `
+                <div class="notification-empty">
+                    <i class="fa-regular fa-bell-slash"></i>
+                    <p>Nuk keni ende njoftime.</p>
+                </div>
+            `;
+
+            if (subtitle) {
+                subtitle.textContent = "Nuk ka njoftime";
+            }
+
+            return;
+        }
+
+        const unread = notifications.filter(
+            notification => !notification.is_read
+        ).length;
+
+        const totalLabel = notifications.length === 1
+            ? "1 njoftim"
+            : `${notifications.length} njoftime`;
+
+        const unreadLabel = unread === 1
+            ? "1 i palexuar"
+            : `${unread} të palexuara`;
+
+        subtitle.textContent = `${totalLabel} · ${unreadLabel}`;
+
+        notificationList.innerHTML = notifications.map(notification => {
+
+            const id = Number(notification.id);
+
+            const title = escapeHTML(notification.title);
+            const message = escapeHTML(notification.message);
+            const date = escapeHTML(
+                formatNotificationDate(notification.created_at)
+            );
+
+            const readClass = notification.is_read
+                ? "read"
+                : "unread";
+
+            return `
+                <div class="notification-item ${readClass}"
+                    data-notification-id="${id}">
+
+                    <div class="notification-icon">
+                        <i class="fa-regular fa-bell"></i>
+                    </div>
+
+                    <div class="notification-content">
+
+                        <h4>${title}</h4>
+
+                        <p>${message}</p>
+
+                        <small class="notification-time">${date}</small>
+
+                    </div>
+
+                    <div class="notification-actions">
+
+                        ${
+                            !notification.is_read
+                                ? `
+                                    <button
+                                        type="button"
+                                        class="notification-read-btn"
+                                        data-action="read"
+                                        data-id="${id}"
+                                        title="Shëno si të lexuar">
+                                        <i class="fa-solid fa-check"></i>
+                                    </button>
+                                `
+                                : ""
+                        }
+
+                        <button
+                            type="button"
+                            class="notification-delete-btn"
+                            data-action="delete"
+                            data-id="${id}"
+                            title="Fshij njoftimin">
+
+                            <i class="fa-solid fa-trash"></i>
+
+                        </button>
+
+                    </div>
+
+                </div>
+            `;
+
+        }).join("");
+    }
+
+    // Merr listën e njoftimeve.
+    async function loadNotifications() {
+
+        if (isLoading) return;
+
+        isLoading = true;
+
+        try {
+
+            const data = await notificationRequest(
+                "/api/notifications/"
+            );
+
+            if (!data) return;
+
+            notifications = Array.isArray(data)
+                ? data
+                : Array.isArray(data.results)
+                    ? data.results
+                    : [];
+
+            renderNotifications();
+
+            await loadUnreadCount();
+
+        } catch (error) {
+
+            console.error(
+                "Gabim gjatë ngarkimit të njoftimeve:",
+                error
+            );
+
+            notificationList.innerHTML = `
+                <div class="notification-empty">
+                    <p>Njoftimet nuk mund të ngarkoheshin.</p>
+                </div>
+            `;
+
+        } finally {
+            isLoading = false;
+        }
+    }
+
+    // Hap ose mbyll panelin.
+    bell.addEventListener("click", async function (event) {
+
+        event.stopPropagation();
+
+        const isOpen = !panel.hidden;
+
+        panel.hidden = isOpen;
+
+        bell.setAttribute(
+            "aria-expanded",
+            String(!isOpen)
+        );
+
+        if (!isOpen) {
+            await loadNotifications();
+        }
+    });
+
+    // Klikimi brenda panelit nuk e mbyll atë.
+    panel.addEventListener("click", function (event) {
+        event.stopPropagation();
+    });
+
+    // Mbyll panelin kur klikohet jashtë tij.
+    document.addEventListener("click", function (event) {
+
+        if (
+            !panel.hidden &&
+            !panel.contains(event.target) &&
+            !bell.contains(event.target)
+        ) {
+            panel.hidden = true;
+            bell.setAttribute("aria-expanded", "false");
+        }
+    });
+
+    // Lexo një njoftim ose fshije.
+    notificationList.addEventListener("click", async function (event) {
+
+        const actionButton = event.target.closest(
+            "[data-action]"
+        );
+
+        if (!actionButton) return;
+
+        const action = actionButton.dataset.action;
+        const id = Number(actionButton.dataset.id);
+
+        if (!Number.isInteger(id) || id <= 0) return;
+
+        actionButton.disabled = true;
+
+        try {
+
+            if (action === "read") {
+
+                await notificationRequest(
+                    `/api/notifications/${id}/`,
+                    {
+                        method: "PATCH",
+                        body: JSON.stringify({
+                            is_read: true
+                        })
+                    }
+                );
+
+            } else if (action === "delete") {
+
+                await notificationRequest(
+                    `/api/notifications/${id}/`,
+                    {
+                        method: "DELETE"
+                    }
+                );
+
+            } else {
+                return;
+            }
+
+            await loadNotifications();
+
+        } catch (error) {
+
+            console.error(
+                "Gabim gjatë përditësimit të njoftimit:",
+                error
+            );
+
+            actionButton.disabled = false;
+        }
+    });
+
+    // Shëno të gjitha njoftimet si të lexuara.
+    if (markAllButton) {
+
+        markAllButton.addEventListener("click", async function () {
+
+            markAllButton.disabled = true;
+
+            try {
+
+                await notificationRequest(
+                    "/api/notifications/mark-all-read/",
+                    {
+                        method: "POST"
+                    }
+                );
+
+                await loadNotifications();
+
+            } catch (error) {
+
+                console.error(
+                    "Gabim gjatë leximit të të gjitha njoftimeve:",
+                    error
+                );
+
+            } finally {
+                markAllButton.disabled = false;
+            }
+        });
+    }
+
+    // Ngarko numrin e njoftimeve menjëherë.
+    loadUnreadCount();
+
+    // Rifresko numrin dhe listën çdo 30 sekonda.
+    setInterval(function () {
+
+        if (!getToken()) return;
+
+        loadUnreadCount();
+
+        if (!panel.hidden) {
+            loadNotifications();
+        }
+
+    }, 30000);
+
 });

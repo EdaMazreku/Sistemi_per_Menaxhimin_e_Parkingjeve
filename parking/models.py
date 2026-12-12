@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
+from django.utils import timezone
 
 class ParkingLot(models.Model):
     name = models.CharField(max_length=150)
@@ -164,4 +165,54 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"Pagesa për rezervimin #{self.reservation_id}"
-    
+
+
+class TokenActivity(models.Model):
+    token = models.OneToOneField(
+        "authtoken.Token",
+        on_delete=models.CASCADE,
+        related_name="activity",
+    )
+
+    last_activity = models.DateTimeField(
+        default=timezone.now
+    )
+
+    def __str__(self):
+        return f"Aktiviteti i token-it: {self.token.user.username}"
+
+
+class Notification(models.Model):
+
+    class NotificationType(models.TextChoices):
+        RESERVATION = "reservation", "Rezervim"
+        PAYMENT = "payment", "Pagesë"
+        SYSTEM = "system", "Sistem"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications"
+    )
+
+    title = models.CharField(max_length=150)
+
+    message = models.TextField()
+
+    notification_type = models.CharField(
+        max_length=20,
+        choices=NotificationType.choices,
+        default=NotificationType.SYSTEM
+    )
+
+    is_read = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Njoftimi"
+        verbose_name_plural = "Njoftimet"
+
+    def __str__(self):
+        return f"{self.title} - {self.user.username}"

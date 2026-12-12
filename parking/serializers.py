@@ -8,7 +8,13 @@ from django.utils import timezone
 
 from rest_framework import serializers
 
-from .models import ParkingLot, ParkingSpace, Reservation, Payment
+from .models import (
+    ParkingLot,
+    ParkingSpace,
+    Reservation,
+    Payment,
+    Notification,
+)
 
 class ParkingLotSerializer(serializers.ModelSerializer):
     class Meta:
@@ -503,3 +509,79 @@ class AdminUserCreateSerializer(serializers.Serializer):
         )
 
         return user
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+
+    reservation_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "username",
+            "email",
+            "first_name",
+            "last_name",
+            "date_joined",
+            "reservation_count",
+        ]
+
+        read_only_fields = [
+            "id",
+            "date_joined",
+            "reservation_count",
+        ]
+
+    def validate_username(self, value):
+        existing_users = User.objects.filter(
+            username__iexact=value
+        ).exclude(
+            pk=self.instance.pk
+        )
+
+        if existing_users.exists():
+            raise serializers.ValidationError(
+                "Ky username tashmë është në përdorim."
+            )
+
+        return value
+
+    def validate_email(self, value):
+        existing_users = User.objects.filter(
+            email__iexact=value
+        ).exclude(
+            pk=self.instance.pk
+        )
+
+        if existing_users.exists():
+            raise serializers.ValidationError(
+                "Ky email tashmë është në përdorim."
+            )
+
+        return value
+
+    def get_reservation_count(self, obj):
+        return obj.reservations.count()
+
+class NotificationSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Notification
+        fields = [
+            "id",
+            "title",
+            "message",
+            "notification_type",
+            "is_read",
+            "created_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "title",
+            "message",
+            "notification_type",
+            "is_read",
+            "created_at",
+        ]

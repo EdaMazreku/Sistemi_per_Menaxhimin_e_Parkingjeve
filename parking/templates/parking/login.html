@@ -51,13 +51,22 @@
 
                 <div class="form-group">
                     <label for="password">Fjalëkalimi</label>
-                    <input
-                        type="password"
-                        id="password"
-                        name="password"
-                        placeholder="Shkruaj fjalëkalimin"
-                        required
-                    >
+
+                    <div class="password-wrapper">
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            placeholder="Shkruaj fjalëkalimin"
+                            required
+                        >
+
+                        <button type="button"
+                                class="toggle-password"
+                                aria-label="Shfaq fjalëkalimin">
+                            <i class="fa-solid fa-eye-slash"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <button type="submit" class="btn btn-primary auth-submit">
@@ -66,14 +75,339 @@
 
             </form>
 
-            <p class="auth-switch">
-                Nuk ke llogari?
-                <a href="{% url 'register' %}">Krijo llogari</a>
-            </p>
+            <div class="auth-switch">
+
+                <div class="forgot-password-link">
+                    <button type="button" id="open-reset-modal">
+                        Keni harruar fjalëkalimin?
+                    </button>
+                </div>
+
+                <p>
+                    Nuk ke llogari?
+                    <a href="{% url 'register' %}">Krijo llogari</a>
+                </p>
+            </div>
 
         </div>
 
     </div>
 </section>
+
+<!-- PASSWORD RESET MODAL -->
+
+<div id="password-reset-modal" class="password-reset-modal" hidden>
+
+    <div class="password-reset-overlay"></div>
+
+    <div class="password-reset-content"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="reset-modal-title">
+
+        <button type="button"
+                class="password-reset-close"
+                id="close-reset-modal"
+                aria-label="Mbyll">
+            &times;
+        </button>
+
+        <div class="auth-logo">P</div>
+
+        <!-- STEP 1: EMAIL CONFIRMATION -->
+
+        <div id="reset-form-container">
+
+            <h2 id="reset-modal-title">Rivendos fjalëkalimin</h2>
+
+            <p class="reset-description">
+                Shkruani email-in e llogarisë suaj për të vazhduar.
+            </p>
+
+            <div id="reset-message" class="auth-message" hidden></div>
+
+            <form id="password-reset-form"
+                method="POST"
+                action="{% url 'password_reset_check_email' %}">
+
+                {% csrf_token %}
+
+                <div class="form-group">
+                    <label for="reset-email">Email adresa</label>
+
+                    <input
+                        type="email"
+                        id="reset-email"
+                        name="email"
+                        placeholder="Shkruani email-in tuaj"
+                        required
+                    >
+                </div>
+
+                <button type="submit"
+                        id="reset-submit"
+                        class="btn btn-primary auth-submit">
+                    Konfirmo email-in
+                </button>
+
+            </form>
+        </div>
+
+
+        <!-- STEP 2: NEW PASSWORD -->
+
+        <div id="new-password-container" hidden>
+
+            <h2>Ndrysho fjalëkalimin</h2>
+
+            <p class="reset-description">
+                Email-i u konfirmua. Tani mund të vendosni fjalëkalimin e ri.
+            </p>
+
+            <div id="password-message" class="auth-message" hidden></div>
+
+            <form id="new-password-form"
+                method="POST"
+                action="{% url 'password_reset_change' %}">
+
+                {% csrf_token %}
+
+                <input
+                    type="hidden"
+                    id="reset-token"
+                    name="reset_token"
+                >
+
+                <div class="form-group">
+                    <label for="new-password">Fjalëkalimi i ri</label>
+
+                    <div class="password-wrapper">
+                        <input
+                            type="password"
+                            id="new-password"
+                            name="new_password"
+                            placeholder="Shkruani fjalëkalimin e ri"
+                            required
+                        >
+
+                        <button type="button"
+                                class="toggle-password"
+                                aria-label="Shfaq fjalëkalimin">
+                            <i class="fa-solid fa-eye-slash"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="confirm-password">Konfirmo fjalëkalimin</label>
+
+                    <div class="password-wrapper">
+                        <input
+                            type="password"
+                            id="confirm-password"
+                            name="confirm_password"
+                            placeholder="Përsëritni fjalëkalimin"
+                            required
+                        >
+
+                        <button type="button"
+                                class="toggle-password"
+                                aria-label="Shfaq fjalëkalimin">
+                            <i class="fa-solid fa-eye-slash"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit"
+                        id="save-password-button"
+                        class="btn btn-primary auth-submit">
+                    Ruaje fjalëkalimin
+                </button>
+
+            </form>
+        </div>
+
+
+        <!-- STEP 3: SUCCESS -->
+
+        <div id="reset-success" hidden>
+
+            <div class="reset-success-icon">✓</div>
+
+            <h2>Fjalëkalimi u ndryshua!</h2>
+
+            <p class="reset-description">
+                Fjalëkalimi juaj u ruajt me sukses.
+                Tani mund të kyçeni me fjalëkalimin e ri.
+            </p>
+
+            <button type="button"
+                    id="reset-success-close"
+                    class="btn btn-primary auth-submit">
+                Kthehu te kyçja
+            </button>
+
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const modal = document.getElementById("password-reset-modal");
+
+    const openButton = document.getElementById("open-reset-modal");
+    const closeButton = document.getElementById("close-reset-modal");
+    const overlay = document.querySelector(".password-reset-overlay");
+
+    const emailForm = document.getElementById("password-reset-form");
+    const emailMessage = document.getElementById("reset-message");
+    const emailSubmit = document.getElementById("reset-submit");
+
+    const emailContainer = document.getElementById("reset-form-container");
+
+    const passwordContainer = document.getElementById("new-password-container");
+    const passwordForm = document.getElementById("new-password-form");
+    const passwordMessage = document.getElementById("password-message");
+    const passwordSubmit = document.getElementById("save-password-button");
+
+    const resetToken = document.getElementById("reset-token");
+
+    const successContainer = document.getElementById("reset-success");
+    const successClose = document.getElementById("reset-success-close");
+
+
+    function openModal() {
+        modal.hidden = false;
+        document.body.classList.add("modal-open");
+
+        document.getElementById("reset-email").focus();
+    }
+
+
+    function resetModal() {
+        emailForm.reset();
+        passwordForm.reset();
+
+        emailContainer.hidden = false;
+        passwordContainer.hidden = true;
+        successContainer.hidden = true;
+
+        emailMessage.hidden = true;
+        passwordMessage.hidden = true;
+
+        resetToken.value = "";
+
+        emailSubmit.disabled = false;
+        emailSubmit.textContent = "Konfirmo email-in";
+
+        passwordSubmit.disabled = false;
+        passwordSubmit.textContent = "Ruaje fjalëkalimin";
+    }
+
+
+    function closeModal() {
+        modal.hidden = true;
+        document.body.classList.remove("modal-open");
+
+        resetModal();
+    }
+
+
+    openButton.addEventListener("click", openModal);
+    closeButton.addEventListener("click", closeModal);
+    overlay.addEventListener("click", closeModal);
+    successClose.addEventListener("click", closeModal);
+
+
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !modal.hidden) {
+            closeModal();
+        }
+    });
+
+
+    // STEP 1: CONFIRM EMAIL
+
+    emailForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        emailMessage.hidden = true;
+        emailSubmit.disabled = true;
+        emailSubmit.textContent = "Duke kontrolluar...";
+
+        try {
+            const response = await fetch(emailForm.action, {
+                method: "POST",
+                body: new URLSearchParams(new FormData(emailForm)),
+                headers: {
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                credentials: "same-origin"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || "Ndodhi një gabim.");
+            }
+
+            resetToken.value = data.reset_token;
+
+            emailContainer.hidden = true;
+            passwordContainer.hidden = false;
+
+            document.getElementById("new-password").focus();
+
+        } catch (error) {
+            emailMessage.textContent = error.message;
+            emailMessage.hidden = false;
+
+        } finally {
+            emailSubmit.disabled = false;
+            emailSubmit.textContent = "Konfirmo email-in";
+        }
+    });
+
+
+    // STEP 2: SAVE NEW PASSWORD
+
+    passwordForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        passwordMessage.hidden = true;
+        passwordSubmit.disabled = true;
+        passwordSubmit.textContent = "Duke ruajtur...";
+
+        try {
+            const response = await fetch(passwordForm.action, {
+                method: "POST",
+                body: new URLSearchParams(new FormData(passwordForm)),
+                headers: {
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                credentials: "same-origin"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || "Ndodhi një gabim.");
+            }
+
+            passwordContainer.hidden = true;
+            successContainer.hidden = false;
+
+        } catch (error) {
+            passwordMessage.textContent = error.message;
+            passwordMessage.hidden = false;
+
+        } finally {
+            passwordSubmit.disabled = false;
+            passwordSubmit.textContent = "Ruaje fjalëkalimin";
+        }
+    });
+});
+</script>
 
 {% endblock %}

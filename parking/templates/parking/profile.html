@@ -1,0 +1,168 @@
+{% extends "parking/base.html" %}
+{% load static %}
+
+{% block title %}ParkEase | Profili im{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/style.css' %}">
+{% endblock %}
+
+{% block content %}
+
+<section class="profile-page">
+
+    <div class="container">
+
+        <div class="profile-heading">
+            <h1>Profili im</h1>
+            <p>Menaxhoni të dhënat personale dhe informacionet e llogarisë suaj.</p>
+        </div>
+
+        <div id="profile-loading" class="profile-message">
+            Duke ngarkuar profilin...
+        </div>
+
+        <div id="profile-error" class="profile-message error" hidden></div>
+
+        <div id="profile-content" hidden>
+
+            <div class="profile-card">
+
+                <div class="profile-cover"></div>
+
+                <div class="profile-user-info">
+
+                    <div class="profile-avatar">
+                        <i class="fa-solid fa-user"></i>
+                    </div>
+
+                    <div>
+                        <h2 id="profile-display-name">Përdoruesi</h2>
+                        <p id="profile-display-email"></p>
+                    </div>
+
+                </div>
+
+                <div class="profile-divider"></div>
+
+                <form id="profile-form">
+
+                    <h3>Të dhënat personale</h3>
+
+                    <div class="profile-form-grid">
+
+                        <div class="profile-field">
+                            <label for="profile-first-name">Emri</label>
+                            <input
+                                type="text"
+                                id="profile-first-name"
+                                name="first_name"
+                                maxlength="150"
+                            >
+                        </div>
+
+                        <div class="profile-field">
+                            <label for="profile-last-name">Mbiemri</label>
+                            <input
+                                type="text"
+                                id="profile-last-name"
+                                name="last_name"
+                                maxlength="150"
+                            >
+                        </div>
+
+                        <div class="profile-field">
+                            <label for="profile-username">Username</label>
+                            <input
+                                type="text"
+                                id="profile-username"
+                                name="username"
+                                maxlength="150"
+                                required
+                            >
+                        </div>
+
+                        <div class="profile-field">
+                            <label for="profile-email">Email</label>
+                            <input
+                                type="email"
+                                id="profile-email"
+                                name="email"
+                                required
+                            >
+                        </div>
+
+                    </div>
+
+                    <div id="profile-form-message"
+                         class="profile-message"
+                         hidden>
+                    </div>
+
+                    <div class="profile-actions">
+
+                        <button
+                            type="button"
+                            id="profile-edit-button"
+                            class="btn btn-outline">
+                            <i class="fa-solid fa-pen"></i>
+                            Ndrysho profilin
+                        </button>
+
+                        <button
+                            type="submit"
+                            id="profile-save-button"
+                            class="btn btn-primary"
+                            hidden>
+                            Ruaj ndryshimet
+                        </button>
+
+                        <button
+                            type="button"
+                            id="profile-cancel-button"
+                            class="btn btn-outline"
+                            hidden>
+                            Anulo
+                        </button>
+
+                    </div>
+
+                </form>
+
+            </div>
+
+            <div class="profile-details-grid">
+
+                <div class="profile-detail-card">
+                    <div class="profile-detail-icon">
+                        <i class="fa-solid fa-calendar-check"></i>
+                    </div>
+                    <div>
+                        <span>Data e regjistrimit</span>
+                        <strong id="profile-date-joined">-</strong>
+                    </div>
+                </div>
+
+                <div class="profile-detail-card">
+                    <div class="profile-detail-icon">
+                        <i class="fa-solid fa-car"></i>
+                    </div>
+                    <div>
+                        <span>Gjithsej rezervime</span>
+                        <strong id="profile-reservation-count">0</strong>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/main.js' %}"></script>
+{% endblock %}

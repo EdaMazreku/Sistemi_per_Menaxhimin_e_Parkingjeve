@@ -6,12 +6,14 @@ from .views import (
     ParkingSpaceViewSet,
     ReservationViewSet,
     PaymentViewSet,
+    NotificationViewSet,
     LoginView,
     RegisterView,
     AdminCheckView,
     AdminUserCountView,
     AdminUserListView,
     AdminUserManagementListView,
+    UserProfileView,
 )
 
 router = DefaultRouter()
@@ -37,6 +39,12 @@ router.register(
     basename="payment",
 )
 
+router.register(
+    r"notifications",
+    NotificationViewSet,
+    basename="notification",
+)
+
 urlpatterns = [
     path("login/", LoginView.as_view(), name="api-login"),
     path("register/", RegisterView.as_view(), name="api-register"),
@@ -46,4 +54,5 @@ urlpatterns = [
     path("admin-users/", AdminUserListView.as_view(), name="admin-user-list"),
     path("admin-users-management/", AdminUserManagementListView.as_view(), name="admin-user-management-list"),
     path("admin-users-management/<int:pk>/", AdminUserManagementListView.as_view(), name="admin-user-management-detail"),
+    path("profile/", UserProfileView.as_view(), name="user-profile",),
 ]

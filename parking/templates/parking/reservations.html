@@ -43,6 +43,88 @@
 
         </div>
 
+
+        <!-- CALENDAR SECTION -->
+        <div class="reservation-calendar-section">
+
+            <div class="calendar-header">
+                <div>
+                    <h2>Kalendari i rezervimeve</h2>
+                    <p>Shikoni rezervimet tuaja dhe zgjidhni një datë për rezervim të ri.</p>
+                </div>
+
+                <button type="button"
+                        id="calendar-new-reservation"
+                        class="btn btn-primary">
+                    <i class="fa-solid fa-plus"></i>
+                    Rezervim i ri
+                </button>
+            </div>
+
+            <div class="calendar-card">
+
+                <div class="calendar-toolbar">
+
+                    <button type="button"
+                            id="calendar-prev"
+                            class="calendar-nav-btn"
+                            aria-label="Muaji paraprak">
+                        <i class="fa-solid fa-chevron-left"></i>
+                    </button>
+
+                    <h3 id="calendar-month-year">Dhjetor 2026</h3>
+
+                    <button type="button"
+                            id="calendar-next"
+                            class="calendar-nav-btn"
+                            aria-label="Muaji i ardhshëm">
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+
+                </div>
+
+                <div class="calendar-weekdays">
+                    <span>Hën</span>
+                    <span>Mar</span>
+                    <span>Mër</span>
+                    <span>Enj</span>
+                    <span>Pre</span>
+                    <span>Sht</span>
+                    <span>Die</span>
+                </div>
+
+                <div id="reservation-calendar-grid"
+                    class="calendar-grid">
+                </div>
+
+                <div class="calendar-legend">
+                    <span><i class="legend-dot pending"></i> Në pritje</span>
+                    <span><i class="legend-dot confirmed"></i> E konfirmuar</span>
+                    <span><i class="legend-dot completed"></i> E përfunduar</span>
+                    <span><i class="legend-dot cancelled"></i> E anuluar</span>
+                </div>
+
+            </div>
+
+            <div id="calendar-selected-date"
+                class="calendar-selected-date"
+                hidden>
+
+                <h3 id="calendar-selected-title"></h3>
+
+                <div id="calendar-selected-reservations">
+                </div>
+
+                <button type="button"
+                        id="calendar-book-date"
+                        class="btn btn-primary">
+                    Rezervo këtë datë
+                </button>
+
+            </div>
+
+        </div>
+
         <!-- Ngarkimi i rezervimeve -->
         <div id="reservations-loading" class="reservations-message">
             Duke ngarkuar rezervimet...

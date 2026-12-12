@@ -1,5 +1,5 @@
 document.addEventListener("DOMContentLoaded", async () => {
-    const token = localStorage.getItem("authToken");
+    const token = sessionStorage.getItem("authToken");
 
     // Kontrollo nëse përdoruesi është i kyçur.
     if (!token) {
@@ -43,7 +43,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     // Shfaq emrin e administratorit.
-    const username = localStorage.getItem("username");
+    const username = sessionStorage.getItem("username");
     const usernameElement = document.getElementById("admin-username");
 
     if (username && usernameElement) {
@@ -2833,8 +2833,8 @@ if (addReservationForm) {
 
     if (logoutButton) {
         logoutButton.addEventListener("click", () => {
-            localStorage.removeItem("authToken");
-            localStorage.removeItem("username");
+            sessionStorage.removeItem("authToken");
+            sessionStorage.removeItem("username");
 
             window.location.href = "/";
         });

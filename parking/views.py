@@ -3,8 +3,14 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.contrib.auth import get_user_model
-from django.db.models import Count
-
+from django.db.models import Count, Sum
+from django.http import JsonResponse
+from django.core import signing
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.contrib.auth.password_validation import validate_password
+from django.views.decorators.http import require_POST
+from django.views.decorators.csrf import csrf_protect
+from decimal import Decimal
 from rest_framework import generics, viewsets
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -15,14 +21,19 @@ from rest_framework.permissions import (
 )
 from rest_framework.response import Response
 from rest_framework.views import APIView
-
-from .models import ParkingLot, ParkingSpace, Reservation, Payment
+from rest_framework.authtoken.models import Token
+from rest_framework import mixins
+from rest_framework.decorators import action
+from collections import defaultdict
+from .models import ParkingLot, ParkingSpace, Reservation, Payment, TokenActivity, Notification
 from .serializers import (
     ParkingLotSerializer,
     ParkingSpaceSerializer,
     ReservationSerializer,
     PaymentSerializer,
     RegisterSerializer,
+    UserProfileSerializer,
+    NotificationSerializer,
 )
 
 
@@ -170,7 +181,7 @@ class ReservationViewSet(viewsets.ModelViewSet):
 
 
     def list(self, request, *args, **kwargs):
-        self.complete_expired_reservations()
+        complete_expired_reservations()
         return super().list(request, *args, **kwargs)
 
 
@@ -196,9 +207,43 @@ class ReservationViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         if self.request.user.is_staff:
-            serializer.save()
+            reservation = serializer.save()
+
+            # Administratori krijon rezervim për një përdorues.
+            Notification.objects.create(
+                user=reservation.user,
+                title="Rezervim i ri",
+                message=(
+                    f"Administratori ka krijuar një rezervim për ju "
+                    f"në parkingun "
+                    f"{reservation.parking_space.parking_lot.name}."
+                ),
+                notification_type=Notification.NotificationType.RESERVATION
+            )
+
         else:
-            serializer.save(user=self.request.user)
+            reservation = serializer.save(user=self.request.user)
+
+            # Njoftohen administratorët për rezervimin e ri.
+            admins = get_user_model().objects.filter(
+                is_staff=True,
+                is_active=True
+            )
+
+            notifications = [
+                Notification(
+                    user=admin,
+                    title="Rezervim i ri",
+                    message=(
+                        f"Përdoruesi {self.request.user.username} "
+                        f"ka krijuar një rezervim të ri."
+                    ),
+                    notification_type=Notification.NotificationType.RESERVATION
+                )
+                for admin in admins
+            ]
+
+            Notification.objects.bulk_create(notifications)
 
     def update(self, request, *args, **kwargs):
         if not request.user.is_staff:
@@ -235,6 +280,8 @@ class ReservationViewSet(viewsets.ModelViewSet):
             reservation = Reservation.objects.select_for_update().get(
                 pk=reservation.pk
             )
+
+            previous_status = reservation.status
 
             if set(request.data.keys()) != {"status"}:
                 raise ValidationError({
@@ -326,23 +373,78 @@ class ReservationViewSet(viewsets.ModelViewSet):
 
             reservation.save(update_fields=["status"])
 
+            # Krijimi i njoftimit vetëm kur statusi ndryshon.
+            if previous_status != reservation.status:
+
+                if reservation.status == Reservation.ReservationStatus.CONFIRMED:
+                    Notification.objects.create(
+                        user=reservation.user,
+                        title="Rezervimi u konfirmua",
+                        message=(
+                            f"Rezervimi juaj në parkingun "
+                            f"{reservation.parking_space.parking_lot.name} "
+                            f"u konfirmua nga administratori."
+                        ),
+                        notification_type=Notification.NotificationType.RESERVATION
+                    )
+
+                elif reservation.status == Reservation.ReservationStatus.CANCELLED:
+                    Notification.objects.create(
+                        user=reservation.user,
+                        title="Rezervimi u anulua",
+                        message=(
+                            f"Rezervimi juaj në parkingun "
+                            f"{reservation.parking_space.parking_lot.name} "
+                            f"është anuluar."
+                        ),
+                        notification_type=Notification.NotificationType.RESERVATION
+                    )
+
             return Response(self.get_serializer(reservation).data)
 
-    
-    def complete_expired_reservations(self):
-        expired_reservations = Reservation.objects.filter(
-            status=Reservation.ReservationStatus.CONFIRMED,
-            end_time__lte=timezone.now(),
+def complete_expired_reservations():
+    with transaction.atomic():
+
+        expired_reservations = (
+            Reservation.objects
+            .filter(
+                status=Reservation.ReservationStatus.CONFIRMED,
+                end_time__lte=timezone.now(),
+            )
+            .select_for_update()
+            .select_related(
+                "user",
+                "parking_space",
+                "parking_space__parking_lot",
+            )
         )
 
-        if not self.request.user.is_staff:
-            expired_reservations = expired_reservations.filter(
-                user=self.request.user
+        completed_count = 0
+
+        for reservation in expired_reservations:
+
+            reservation.status = (
+                Reservation.ReservationStatus.COMPLETED
             )
 
-        return expired_reservations.update(
-            status=Reservation.ReservationStatus.COMPLETED
-        )
+            reservation.save(update_fields=["status"])
+
+            Notification.objects.create(
+                user=reservation.user,
+                title="Rezervimi u përfundua",
+                message=(
+                    f"Rezervimi juaj në parkingun "
+                    f"{reservation.parking_space.parking_lot.name} "
+                    f"ka përfunduar."
+                ),
+                notification_type=(
+                    Notification.NotificationType.RESERVATION
+                )
+            )
+
+            completed_count += 1
+
+        return completed_count
 
 
 class PaymentViewSet(viewsets.ModelViewSet):
@@ -396,6 +498,23 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 pass
 
             return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        payment = serializer.save()
+
+        reservation = payment.reservation
+
+        Notification.objects.create(
+            user=reservation.user,
+            title="Pagesa u regjistrua",
+            message=(
+                f"Pagesa juaj për rezervimin në parkingun "
+                f"{reservation.parking_space.parking_lot.name} "
+                f"u regjistrua me sukses. "
+                f"Statusi aktual i pagesës është: {payment.status}."
+            ),
+            notification_type=Notification.NotificationType.PAYMENT
+        )
 
     def partial_update(self, request, *args, **kwargs):
         with transaction.atomic():
@@ -465,8 +584,32 @@ class PaymentViewSet(viewsets.ModelViewSet):
 
 
 class LoginView(ObtainAuthToken):
+
     authentication_classes = []
     permission_classes = [AllowAny]
+
+    def post(self, request, *args, **kwargs):
+
+        response = super().post(
+            request,
+            *args,
+            **kwargs
+        )
+
+        if response.status_code == 200:
+
+            token = Token.objects.get(
+                key=response.data["token"]
+            )
+
+            TokenActivity.objects.update_or_create(
+                token=token,
+                defaults={
+                    "last_activity": timezone.now()
+                }
+            )
+
+        return response
 
 
 class RegisterView(generics.CreateAPIView):
@@ -768,3 +911,380 @@ class AdminUserManagementListView(APIView):
         user.save()
 
         return Response(self.serialize_user(user))
+
+
+@require_POST
+@csrf_protect
+def check_password_reset_email(request):
+    User = get_user_model()
+
+    email = request.POST.get("email", "").strip()
+
+    if not email:
+        return JsonResponse(
+            {"message": "Ju lutem shkruani email-in."},
+            status=400
+        )
+
+    users = User.objects.filter(
+        email__iexact=email,
+        is_active=True
+    )
+
+    if not users.exists():
+        return JsonResponse(
+            {"message": "Nuk u gjet asnjë llogari me këtë email."},
+            status=404
+        )
+
+    if users.count() > 1:
+        return JsonResponse(
+            {"message": "Ky email është i lidhur me më shumë se një llogari."},
+            status=400
+        )
+
+    user = users.first()
+
+    reset_token = signing.dumps(
+        {
+            "user_id": user.pk,
+            "email": user.email,
+        },
+        salt="parkease-password-reset"
+    )
+
+    return JsonResponse({
+        "success": True,
+        "message": "Email-i u konfirmua.",
+        "reset_token": reset_token,
+    })
+
+
+@require_POST
+@csrf_protect
+def change_password(request):
+    User = get_user_model()
+
+    reset_token = request.POST.get("reset_token", "")
+    new_password = request.POST.get("new_password", "")
+    confirm_password = request.POST.get("confirm_password", "")
+
+    if not reset_token:
+        return JsonResponse(
+            {"message": "Kërkesa nuk është e vlefshme."},
+            status=400
+        )
+
+    if not new_password or not confirm_password:
+        return JsonResponse(
+            {"message": "Plotësoni të dy fushat e fjalëkalimit."},
+            status=400
+        )
+
+    if new_password != confirm_password:
+        return JsonResponse(
+            {"message": "Fjalëkalimet nuk përputhen."},
+            status=400
+        )
+
+    try:
+        token_data = signing.loads(
+            reset_token,
+            salt="parkease-password-reset",
+            max_age=300
+        )
+
+    except signing.SignatureExpired:
+        return JsonResponse(
+            {"message": "Kërkesa ka skaduar. Filloni përsëri."},
+            status=400
+        )
+
+    except signing.BadSignature:
+        return JsonResponse(
+            {"message": "Kërkesa nuk është e vlefshme."},
+            status=400
+        )
+
+    try:
+        user = User.objects.get(
+            pk=token_data["user_id"],
+            email=token_data["email"],
+            is_active=True
+        )
+
+    except (User.DoesNotExist, KeyError):
+        return JsonResponse(
+            {"message": "Llogaria nuk u gjet."},
+            status=404
+        )
+
+    try:
+        validate_password(new_password, user)
+
+    except DjangoValidationError as error:
+        return JsonResponse(
+            {"message": " ".join(error.messages)},
+            status=400
+        )
+
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+
+        # Anulimi i token-ave të vjetër të kyçjes.
+        Token.objects.filter(user=user).delete()
+
+    return JsonResponse({
+        "success": True,
+        "message": "Fjalëkalimi u ndryshua me sukses."
+    })
+
+
+def admin_statistics_page(request):
+    if not request.user.is_authenticated or not request.user.is_staff:
+        return JsonResponse(
+            {"detail": "Nuk keni leje për të hyrë."},
+            status=403
+        )
+
+    return render(
+        request,
+        "parking/admin/statistics.html"
+    )
+
+
+class AdminStatisticsDataView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        User = get_user_model()
+
+        # REZERVIMET
+        reservations = Reservation.objects.all()
+
+        total_reservations = reservations.count()
+
+        pending_reservations = reservations.filter(
+            status=Reservation.ReservationStatus.PENDING
+        ).count()
+
+        confirmed_reservations = reservations.filter(
+            status=Reservation.ReservationStatus.CONFIRMED
+        ).count()
+
+        completed_reservations = reservations.filter(
+            status=Reservation.ReservationStatus.COMPLETED
+        ).count()
+
+        cancelled_reservations = reservations.filter(
+            status=Reservation.ReservationStatus.CANCELLED
+        ).count()
+
+        # PAGESAT
+        payments = Payment.objects.all()
+
+        total_revenue = payments.filter(
+            status=Payment.PaymentStatus.PAID
+        ).aggregate(
+            total=Sum("amount")
+        )["total"] or Decimal("0.00")
+
+        # PARKINGJET DHE VENDPARKIMET
+        total_parking_lots = ParkingLot.objects.count()
+        total_spaces = ParkingSpace.objects.count()
+
+        available_spaces = ParkingSpace.objects.filter(
+            status=ParkingSpace.SpaceStatus.AVAILABLE
+        ).count()
+
+        occupied_spaces = ParkingSpace.objects.filter(
+            status=ParkingSpace.SpaceStatus.OCCUPIED
+        ).count()
+
+        maintenance_spaces = ParkingSpace.objects.filter(
+            status=ParkingSpace.SpaceStatus.MAINTENANCE
+        ).count()
+
+        # PERDORUESIT
+        total_users = User.objects.filter(
+            is_staff=False,
+            is_superuser=False
+        ).count()
+
+        # REZERVIMET SIPAS MUAJVE
+        monthly_reservation_totals = defaultdict(int)
+
+        reservation_dates = reservations.values_list(
+            "created_at",
+            flat=True
+        )
+
+        for created_at in reservation_dates:
+            if created_at:
+                month = created_at.strftime("%Y-%m")
+                monthly_reservation_totals[month] += 1
+
+        reservations_chart = [
+            {
+                "month": month,
+                "total": total
+            }
+            for month, total in sorted(monthly_reservation_totals.items())
+        ]
+
+        # TE ARDHURAT SIPAS MUAJVE
+        monthly_revenue_totals = defaultdict(
+            lambda: Decimal("0.00")
+        )
+
+        paid_payments = payments.filter(
+            status=Payment.PaymentStatus.PAID,
+            payment_date__isnull=False
+        ).values_list(
+            "payment_date",
+            "amount"
+        )
+
+        for payment_date, amount in paid_payments:
+            month = payment_date.strftime("%Y-%m")
+
+            monthly_revenue_totals[month] += amount or Decimal("0.00")
+
+        revenue_chart = [
+            {
+                "month": month,
+                "total": float(total)
+            }
+            for month, total in sorted(monthly_revenue_totals.items())
+        ]
+
+        # REZERVIMET SIPAS PARKINGJEVE
+        parking_usage = (
+            ParkingLot.objects
+            .annotate(
+                total_reservations=Count("spaces__reservations")
+            )
+            .values("name", "total_reservations")
+            .order_by("-total_reservations")
+        )
+
+        parking_chart = list(parking_usage)
+
+        # REZERVIMET SIPAS STATUSIT
+        reservation_status_chart = [
+            {
+                "status": "Në pritje",
+                "total": pending_reservations
+            },
+            {
+                "status": "Të konfirmuara",
+                "total": confirmed_reservations
+            },
+            {
+                "status": "Të përfunduara",
+                "total": completed_reservations
+            },
+            {
+                "status": "Të anuluara",
+                "total": cancelled_reservations
+            }
+        ]
+
+        return Response({
+            "summary": {
+                "total_reservations": total_reservations,
+                "pending_reservations": pending_reservations,
+                "confirmed_reservations": confirmed_reservations,
+                "completed_reservations": completed_reservations,
+                "cancelled_reservations": cancelled_reservations,
+                "total_revenue": float(total_revenue),
+                "total_parking_lots": total_parking_lots,
+                "total_spaces": total_spaces,
+                "available_spaces": available_spaces,
+                "occupied_spaces": occupied_spaces,
+                "maintenance_spaces": maintenance_spaces,
+                "total_users": total_users,
+            },
+            "reservations_chart": reservations_chart,
+            "revenue_chart": revenue_chart,
+            "parking_chart": parking_chart,
+            "reservation_status_chart": reservation_status_chart,
+        })
+
+
+class UserProfileView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        serializer = UserProfileSerializer(
+            request.user
+        )
+
+        return Response(serializer.data)
+
+    def patch(self, request):
+        serializer = UserProfileSerializer(
+            request.user,
+            data=request.data,
+            partial=True
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data)
+
+class NotificationViewSet(
+    mixins.ListModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet
+):
+    serializer_class = NotificationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Notification.objects.filter(
+            user=self.request.user
+        ).order_by("-created_at")
+
+    def partial_update(self, request, *args, **kwargs):
+        notification = self.get_object()
+
+        if set(request.data.keys()) != {"is_read"}:
+            raise ValidationError(
+                "Lejohet vetëm ndryshimi i statusit të leximit."
+            )
+
+        if not isinstance(request.data["is_read"], bool):
+            raise ValidationError(
+                "is_read duhet të jetë true ose false."
+            )
+
+        notification.is_read = request.data["is_read"]
+        notification.save(update_fields=["is_read"])
+
+        return Response(self.get_serializer(notification).data)
+
+    @action(detail=False, methods=["post"], url_path="mark-all-read")
+    def mark_all_read(self, request):
+        updated = self.get_queryset().filter(
+            is_read=False
+        ).update(is_read=True)
+
+        return Response({
+            "message": "Të gjitha njoftimet u shënuan si të lexuara.",
+            "updated": updated
+        })
+
+    @action(detail=False, methods=["get"], url_path="unread-count")
+    def unread_count(self, request):
+        count = self.get_queryset().filter(
+            is_read=False
+        ).count()
+
+        return Response({
+            "unread_count": count
+        })

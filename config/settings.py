@@ -66,6 +66,19 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
+# --------------------------------------------------
+# SESSION CONFIGURATION
+# --------------------------------------------------
+
+SESSION_COOKIE_AGE = 1200
+
+SESSION_SAVE_EVERY_REQUEST = True
+
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+SESSION_COOKIE_HTTPONLY = True
+
+SESSION_COOKIE_SAMESITE = "Lax"
 
 ROOT_URLCONF = "config.urls"
 
@@ -168,21 +181,12 @@ STATICFILES_DIRS = [
 
 
 # --------------------------------------------------
-# EMAIL CONFIGURATION
-# --------------------------------------------------
-
-EMAIL_BACKEND = (
-    "django.core.mail.backends.console.EmailBackend"
-)
-
-
-# --------------------------------------------------
 # DJANGO REST FRAMEWORK
 # --------------------------------------------------
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.TokenAuthentication",
+        "parking.authentication.InactivityTokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
 }

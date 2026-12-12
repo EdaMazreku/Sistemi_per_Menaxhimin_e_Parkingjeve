@@ -717,3 +717,119 @@ class PaymentTests(ParkingTestSetup):
             payment.status,
             Payment.PaymentStatus.FAILED,
         )
+
+
+class AdditionalValidationAndPermissionTests(ParkingTestSetup):
+
+    def test_regular_user_cannot_create_parking_space(self):
+        response = self.client.post(
+            reverse("parking-space-list"),
+            {
+                "parking_lot": self.parking_lot.id,
+                "space_number": "A02",
+                "space_type": ParkingSpace.SpaceType.STANDARD,
+                "status": ParkingSpace.SpaceStatus.AVAILABLE,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_duplicate_space_number_is_rejected(self):
+        admin = get_user_model().objects.create_user(
+            username="test_admin_duplicate",
+            password="TestPassword123!",
+            is_staff=True,
+        )
+
+        self.client.force_authenticate(user=admin)
+
+        response = self.client.post(
+            reverse("parking-space-list"),
+            {
+                "parking_lot": self.parking_lot.id,
+                "space_number": self.parking_space.space_number,
+                "space_type": ParkingSpace.SpaceType.STANDARD,
+                "status": ParkingSpace.SpaceStatus.AVAILABLE,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("space_number", response.data)
+
+    def test_reservation_for_maintenance_space_is_rejected(self):
+        self.parking_space.status = (
+            ParkingSpace.SpaceStatus.MAINTENANCE
+        )
+        self.parking_space.save()
+
+        start_time = timezone.now() + timezone.timedelta(days=5)
+        end_time = start_time + timezone.timedelta(hours=2)
+
+        response = self.client.post(
+            reverse("reservation-list"),
+            {
+                "parking_space": self.parking_space.id,
+                "start_time": start_time.isoformat(),
+                "end_time": end_time.isoformat(),
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("parking_space", response.data)
+
+    def test_reservation_in_inactive_parking_is_rejected(self):
+        self.parking_lot.is_active = False
+        self.parking_lot.save()
+
+        start_time = timezone.now() + timezone.timedelta(days=5)
+        end_time = start_time + timezone.timedelta(hours=2)
+
+        response = self.client.post(
+            reverse("reservation-list"),
+            {
+                "parking_space": self.parking_space.id,
+                "start_time": start_time.isoformat(),
+                "end_time": end_time.isoformat(),
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("parking_space", response.data)
+
+    def test_reservation_start_time_in_past_is_rejected(self):
+        start_time = timezone.now() - timezone.timedelta(days=1)
+        end_time = timezone.now() + timezone.timedelta(days=1)
+
+        response = self.client.post(
+            reverse("reservation-list"),
+            {
+                "parking_space": self.parking_space.id,
+                "start_time": start_time.isoformat(),
+                "end_time": end_time.isoformat(),
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("start_time", response.data)
+
+    def test_reservation_end_time_before_start_is_rejected(self):
+        start_time = timezone.now() + timezone.timedelta(days=5)
+        end_time = start_time - timezone.timedelta(hours=1)
+
+        response = self.client.post(
+            reverse("reservation-list"),
+            {
+                "parking_space": self.parking_space.id,
+                "start_time": start_time.isoformat(),
+                "end_time": end_time.isoformat(),
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("end_time", response.data)

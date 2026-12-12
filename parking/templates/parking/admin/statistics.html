@@ -1,0 +1,212 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>ParkEase | Statistikat</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}">
+    <link rel="stylesheet" href="{% static 'css/modals.css' %}">
+</head>
+
+<body>
+
+<div class="admin-layout">
+
+    <!-- SIDEBAR -->
+    <aside class="admin-sidebar">
+
+        <div class="admin-logo">
+            <h2>Park<span>Ease</span></h2>
+            <p>Paneli Administrativ</p>
+        </div>
+
+        <nav class="admin-nav">
+
+            <a href="{% url 'admin-dashboard' %}">
+                <span>▦</span>
+                Dashboard
+            </a>
+
+            <a href="{% url 'admin-parking-lots' %}">
+                <span>▤</span>
+                Parkingjet
+            </a>
+
+            <a href="{% url 'admin-parking-spaces' %}">
+                <span>▥</span>
+                Vendet e parkimit
+            </a>
+
+            <a href="{% url 'admin-reservations' %}">
+                <span>▣</span>
+                Rezervimet
+            </a>
+
+            <a href="{% url 'admin-payments' %}">
+                <span>€</span>
+                Pagesat
+            </a>
+
+            <a href="{% url 'admin-users' %}">
+                <span>♙</span>
+                Përdoruesit
+            </a>
+
+            <a href="{% url 'admin-statistics' %}" class="active">
+                <span>▧</span>
+                Statistikat
+            </a>
+
+        </nav>
+
+        <div class="admin-sidebar-bottom">
+            <button type="button" id="admin-logout">
+                Dil nga llogaria
+            </button>
+        </div>
+
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="admin-main">
+
+        <header class="admin-header">
+
+            <div>
+                <h1>Statistikat</h1>
+                <p>
+                    Analizoni performancën dhe aktivitetin e ParkEase.
+                </p>
+            </div>
+
+            <div class="admin-profile">
+                <div class="admin-avatar">A</div>
+
+                <div>
+                    <strong id="admin-username">Administratori</strong>
+                    <small>Administrator</small>
+                </div>
+            </div>
+
+        </header>
+
+        <!-- SUMMARY CARDS -->
+        <section class="admin-statistics">
+
+            <div class="admin-stat-card stat-reservations">
+                <div class="admin-stat-heading">
+                    <span class="admin-stat-icon">📅</span>
+                    <p>Gjithsej rezervime</p>
+                </div>
+                <h2 id="stat-total-reservations">0</h2>
+            </div>
+
+            <div class="admin-stat-card stat-parking">
+                <div class="admin-stat-heading">
+                    <span class="admin-stat-icon">✓</span>
+                    <p>Rezervime të konfirmuara</p>
+                </div>
+                <h2 id="stat-confirmed-reservations">0</h2>
+            </div>
+
+            <div class="admin-stat-card stat-spaces">
+                <div class="admin-stat-heading">
+                    <span class="admin-stat-icon">🚗</span>
+                    <p>Vende të lira</p>
+                </div>
+                <h2 id="stat-available-spaces">0</h2>
+            </div>
+
+            <div class="admin-stat-card stat-users">
+                <div class="admin-stat-heading">
+                    <span class="admin-stat-icon">€</span>
+                    <p>Të ardhurat totale</p>
+                </div>
+                <h2 id="stat-total-revenue">0.00 €</h2>
+            </div>
+
+        </section>
+
+        <!-- RESERVATION CHART -->
+        <section class="admin-content-card">
+
+            <div class="admin-section-header">
+                <div>
+                    <h2>Rezervimet sipas muajve</h2>
+                    <p>Numri i rezervimeve të krijuara çdo muaj.</p>
+                </div>
+            </div>
+
+            <div class="statistics-chart-container">
+                <canvas id="reservations-chart"></canvas>
+            </div>
+
+        </section>
+
+        <!-- REVENUE AND STATUS CHARTS -->
+        <div class="statistics-grid">
+
+            <section class="admin-content-card">
+
+                <div class="admin-section-header">
+                    <div>
+                        <h2>Të ardhurat mujore</h2>
+                        <p>Pagesat e realizuara sipas muajve.</p>
+                    </div>
+                </div>
+
+                <div class="statistics-chart-container">
+                    <canvas id="revenue-chart"></canvas>
+                </div>
+
+            </section>
+
+            <section class="admin-content-card">
+
+                <div class="admin-section-header">
+                    <div>
+                        <h2>Statuset e rezervimeve</h2>
+                        <p>Shpërndarja e rezervimeve sipas statusit.</p>
+                    </div>
+                </div>
+
+                <div class="statistics-chart-container">
+                    <canvas id="reservation-status-chart"></canvas>
+                </div>
+
+            </section>
+
+        </div>
+
+        <!-- PARKING USAGE -->
+        <section class="admin-content-card">
+
+            <div class="admin-section-header">
+                <div>
+                    <h2>Rezervimet sipas parkingjeve</h2>
+                    <p>Krahasimi i përdorimit të parkingjeve.</p>
+                </div>
+            </div>
+
+            <div class="statistics-chart-container">
+                <canvas id="parking-chart"></canvas>
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+<script src="{% static 'js/app-modals.js' %}"></script>
+<script src="{% static 'js/admin.js' %}"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{% static 'js/admin-statistics.js' %}"></script>
+
+</body>
+</html>

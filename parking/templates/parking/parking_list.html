@@ -186,34 +186,63 @@
         {% endfor %}
 
 
-        <!-- Paneli i përbashkët për rezervimin -->
-        <div id="booking-panel" class="booking-panel" hidden>
+        
+        <!-- Modal për rezervimin -->
+        <div id="booking-modal"
+            class="booking-modal"
+            hidden>
 
-            <h2>Rezervo vendparkimin</h2>
+            <div class="booking-modal-content"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="booking-modal-title">
 
-            <p>
-                Vendparkimi i përzgjedhur:
-                <strong id="selected-space-number"></strong>
-            </p>
-
-            <div class="booking-form">
-
-                <div class="booking-field">
-                    <label for="start-time">Data dhe ora e fillimit</label>
-                    <input type="datetime-local" id="start-time" required>
-                </div>
-
-                <div class="booking-field">
-                    <label for="end-time">Data dhe ora e përfundimit</label>
-                    <input type="datetime-local" id="end-time" required>
-                </div>
-
-                <button
-                    type="button"
-                    id="booking-continue"
-                    class="btn btn-primary">
-                    Vazhdo me rezervimin
+                <button type="button"
+                        id="booking-modal-close"
+                        class="booking-modal-close"
+                        aria-label="Mbyll">
+                    &times;
                 </button>
+
+                <div class="booking-modal-icon">P</div>
+
+                <h2 id="booking-modal-title">Rezervo vendparkimin</h2>
+
+                <p class="booking-modal-description">
+                    Vendparkimi i përzgjedhur:
+                    <strong id="selected-space-number"></strong>
+                </p>
+
+                <div id="booking-panel" class="booking-panel">
+
+                    <div class="booking-form">
+
+                        <div class="booking-field">
+                            <label for="start-time">
+                                Data dhe ora e fillimit
+                            </label>
+                            <input type="datetime-local"
+                                id="start-time"
+                                required>
+                        </div>
+
+                        <div class="booking-field">
+                            <label for="end-time">
+                                Data dhe ora e përfundimit
+                            </label>
+                            <input type="datetime-local"
+                                id="end-time"
+                                required>
+                        </div>
+
+                        <button type="button"
+                                id="booking-continue"
+                                class="btn btn-primary">
+                            Vazhdo me rezervimin
+                        </button>
+
+                    </div>
+                </div>
 
             </div>
         </div>

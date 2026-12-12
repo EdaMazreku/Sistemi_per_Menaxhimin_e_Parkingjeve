@@ -9,7 +9,8 @@
 
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="{% static 'css/modals.css' %}">
-
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    
     {% block extra_css %}{% endblock %}
 </head>
 
@@ -56,6 +57,13 @@
                         Pagesat
                 </a>
 
+                <a href="{% url 'profile' %}"
+                    class="nav-link user-link {% if request.resolver_match.url_name == 'profile' %}active{% endif %}"
+                    id="profile-link"
+                    hidden>
+                    Profili im
+                </a>
+
                 <a href="{% url 'home' %}#about"
                     class="nav-link guest-link"
                     id="about-link">
@@ -70,12 +78,69 @@
                     <a href="{% url 'login' %}" class="btn btn-outline">Kyçu</a>
                     <a href="{% url 'register' %}" class="btn btn-primary">Regjistrohu</a>
                 </div>
+                
+            <div id="user-nav" hidden>
 
-                <div id="user-nav" hidden>
-                    <button id="nav-logout-button" class="btn btn-logout">
-                        Shkyqu
+                <!-- Notification Bell -->
+                <div class="notification-wrapper">
+
+                    <button
+                        type="button"
+                        id="notification-bell"
+                        class="notification-bell"
+                        aria-label="Hap njoftimet"
+                        aria-expanded="false"
+                        aria-controls="notification-panel"
+                    >
+                        <i class="fa-regular fa-bell"></i>
+                        <span id="notification-count" hidden>0</span>
                     </button>
+
+                    <!-- Notification Panel -->
+                    <div id="notification-panel"
+                        class="notification-panel"
+                        aria-label="Lista e njoftimeve"
+                        hidden>
+
+                        <div class="notification-header">
+                            <div>
+                                <h3>Njoftimet</h3>
+                                <span id="notification-subtitle">
+                                    Njoftimet e tua
+                                </span>
+                            </div>
+
+                            <button
+                                type="button"
+                                id="mark-all-notifications-read"
+                                class="notification-mark-all"
+                            >
+                                Lexo të gjitha
+                            </button>
+                        </div>
+
+                        <div
+                            id="notification-list"
+                            class="notification-list"
+                        >
+                            <div class="notification-loading">
+                                Duke ngarkuar njoftimet...
+                            </div>
+                        </div>
+
+                        <div class="notification-footer">
+                            <span>ParkEase</span>
+                        </div>
+
+                    </div>
                 </div>
+
+                <button id="nav-logout-button" class="btn btn-logout">
+                    Shkyqu
+                </button>
+
+            </div>
+
 
             </div>
 
